@@ -83,6 +83,7 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
         return;
     }
     const auto& s = *snapPtr;
+    const Feel& feel = hasFeelOverride ? feelOverride : s.feel;
     if (s.loop.get() != heldLoop) { allNotesOff(); numPending = 0; heldLoop = s.loop.get(); }
     held = snapPtr;
 
@@ -119,15 +120,15 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
             if (! st.isRest())
             {
                 std::uniform_real_distribution<float> uni (0.0f, 1.0f);
-                p.fire = uni (rng) < s.feel.chance || s.feel.chance >= 1.0f;
-                if (s.feel.nudge > 0)
+                p.fire = uni (rng) < feel.chance || feel.chance >= 1.0f;
+                if (feel.nudge > 0)
                 {
-                    const double frac = (uni (rng) * 2.0 - 1.0) * 0.5 * s.feel.nudge;
+                    const double frac = (uni (rng) * 2.0 - 1.0) * 0.5 * feel.nudge;
                     p.ppq += frac / spb;
                     if (p.ppq < ppq0) p.ppq = ppq0; // never earlier than this block (only after a jump)
                 }
-                if (s.feel.randomPitch > 0)
-                    p.extraPitch = std::uniform_int_distribution<int> (-s.feel.randomPitch, s.feel.randomPitch) (rng);
+                if (feel.randomPitch > 0)
+                    p.extraPitch = std::uniform_int_distribution<int> (-feel.randomPitch, feel.randomPitch) (rng);
             }
             pending[(size_t) numPending++] = p;
         }
@@ -171,7 +172,7 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
                 const auto& p = fired[(size_t) ev.idx];
                 if (! p.fire) continue;
                 const auto& st = s.pattern.at (p.step);
-                const int64_t gate = s.feel.tighten > 0 ? (int64_t) std::llround (stepLen * (1.0 - 0.75 * s.feel.tighten)) : 0;
+                const int64_t gate = feel.tighten > 0 ? (int64_t) std::llround (stepLen * (1.0 - 0.75 * feel.tighten)) : 0;
                 trigger (s, Pattern::sliceIndexFor (st.pos, s.slices), st.edit, p.extraPitch, stepLen, gate, 1.0f, true, p.k, p.step, ev.offset);
                 lastStep.store (p.step);
             }

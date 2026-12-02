@@ -29,6 +29,7 @@ public:
     void process (const HostPosition&, const juce::MidiBuffer&, const std::shared_ptr<const EngineSnapshot>&,
                   juce::AudioBuffer<float>& out, juce::AudioBuffer<float>& sendA, juce::AudioBuffer<float>& sendB);
     void setSeed (uint32_t s) { rng.seed (s); }
+    void setFeel (const Feel& f) { feelOverride = f; hasFeelOverride = true; }
     void allNotesOff();
 
     int currentStep() const { return lastStep.load(); }
@@ -57,6 +58,8 @@ private:
     int numPending = 0;
 
     int64_t sampleCounter = 0;
+    Feel feelOverride;
+    bool hasFeelOverride = false;
     std::mt19937 rng { 1 };
     std::atomic<int> lastStep { -1 };
 
