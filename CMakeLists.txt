@@ -47,6 +47,16 @@ if(RIFFLE_BUILD_PLUGIN)
         juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     target_compile_definitions(Riffle PUBLIC JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+    # UI screenshot tool (Linux/macOS): renders the editor with a demo loop to a PNG.
+    option(RIFFLE_BUILD_SNAPSHOT "Build the UI snapshot tool" OFF)
+    if(RIFFLE_BUILD_SNAPSHOT)
+        juce_add_console_app(RiffleSnapshot PRODUCT_NAME "RiffleSnapshot")
+        target_sources(RiffleSnapshot PRIVATE tools/snapshot.cpp ${RIFFLE_PLUGIN_SOURCES})
+        target_include_directories(RiffleSnapshot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        target_link_libraries(RiffleSnapshot PRIVATE RiffleCore juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra juce::juce_recommended_config_flags)
+        target_compile_definitions(RiffleSnapshot PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Riffle")
+    endif()
 endif()
 
 if(RIFFLE_BUILD_TESTS)

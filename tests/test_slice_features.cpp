@@ -40,3 +40,24 @@ TEST_CASE("silent slices don't produce NaNs")
     auto f = analyseSlices (a, 44100, { { 0, 4410 }, { 4410, 8820 } });
     for (auto& x : f) { REQUIRE (std::isfinite (x.mapX)); REQUIRE (std::isfinite (x.mapY)); REQUIRE (std::isfinite (x.centroidHz)); }
 }
+
+TEST_CASE("map positions spread out even when one slice is an outlier")
+{
+    const double sr = 44100;
+    juce::AudioBuffer<float> a (2, 4 * 11025);
+    a.clear();
+    auto put = [&] (int slot, double hz, float amp) {
+        auto s = test::sine (2, 11025, sr, hz, amp);
+        for (int c = 0; c < 2; ++c) a.copyFrom (c, slot * 11025, s, c, 0, 11025);
+    };
+    put (0, 50, 0.9f);    // huge bass outlier
+    put (1, 3000, 0.3f);
+    put (2, 4000, 0.3f);
+    put (3, 5000, 0.3f);
+    std::vector<Slice> sl;
+    for (int i = 0; i < 4; ++i) sl.push_back ({ i * 11025, (i + 1) * 11025 });
+    auto f = analyseSlices (a, sr, sl);
+    REQUIRE (f[1].mapX < f[2].mapX);
+    REQUIRE (f[2].mapX < f[3].mapX);
+    REQUIRE (f[3].mapX - f[1].mapX > 0.5f);   // the three highs aren't squashed together
+}
