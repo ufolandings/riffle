@@ -1,11 +1,12 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "core/Engine.h"
 
 class RiffleProcessor : public juce::AudioProcessor
 {
 public:
     RiffleProcessor();
-    void prepareToPlay (double, int) override {}
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -20,6 +21,20 @@ public:
     void setCurrentProgram (int) override {}
     const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
-    void setStateInformation (const void*, int) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    FxParams currentFx() const;
+    float outGainDb() const { return outGain->load(); }
+    RiffleState fullState() const;           // engine state + params
+    void applyState (const RiffleState&);
+
+    Engine engine;
+    juce::AudioProcessorValueTreeState params;
+    juce::String lastStateError;
+
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    std::atomic<float> *chance, *nudge, *randPitch, *tighten, *filterType, *cutoff, *reso, *drive, *returnA,
+        *delayDiv, *feedback, *delayMix, *revSize, *revMix, *returnB, *outGain;
 };
