@@ -16,6 +16,10 @@ struct HitLog
     float velocity = 1.0f;
 };
 
+// Ask the pitch cache for every semitone this snapshot can play (step pitch ± Random Pitch).
+// Message thread only: PitchCache::request locks.
+void requestNeededPitches (const EngineSnapshot&);
+
 class Sequencer
 {
 public:

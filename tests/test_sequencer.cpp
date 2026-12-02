@@ -240,3 +240,16 @@ TEST_CASE("an empty snapshot is silent and safe")
     s.process ({ true, 0.0, 120 }, midi, nullptr, out, a, b);
     REQUIRE (out.getMagnitude (0, 0, 512) == 0.0f);
 }
+
+TEST_CASE("requestNeededPitches renders every pitch the pattern can play")
+{
+    Rig r;
+    r.snap->pitchMode = PitchMode::KeepLength;
+    for (auto& st : r.snap->pattern.steps) st.edit.pitch = 3;
+    r.snap->feel.randomPitch = 2;
+    requestNeededPitches (*r.snap);
+    r.cache.waitIdle();
+    for (int semi = 1; semi <= 5; ++semi) REQUIRE (r.cache.get (semi) != nullptr);
+    REQUIRE (r.cache.get (6) == nullptr);
+    REQUIRE (r.cache.get (-1) == nullptr);
+}

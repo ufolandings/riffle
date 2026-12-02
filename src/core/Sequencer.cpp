@@ -204,3 +204,22 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
     }
     sampleCounter += n;
 }
+
+void requestNeededPitches (const EngineSnapshot& s)
+{
+    if (s.pitch == nullptr || s.pitchMode != PitchMode::KeepLength) return;
+    std::array<bool, PitchCache::kMaxSemi - PitchCache::kMinSemi + 1> want {};
+    const int rp = juce::jlimit (0, 12, s.feel.randomPitch);
+    for (int i = 0; i < s.pattern.length(); ++i)
+    {
+        const auto& st = s.pattern.at (i);
+        if (st.isRest()) continue;
+        for (int r = -rp; r <= rp; ++r)
+        {
+            const int semi = juce::jlimit (PitchCache::kMinSemi, PitchCache::kMaxSemi, st.edit.pitch + r);
+            want[(size_t) (semi - PitchCache::kMinSemi)] = true;
+        }
+    }
+    for (int i = 0; i < (int) want.size(); ++i)
+        if (want[(size_t) i]) s.pitch->request (i + PitchCache::kMinSemi);
+}
