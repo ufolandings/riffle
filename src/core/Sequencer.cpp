@@ -69,7 +69,19 @@ void Sequencer::trigger (const EngineSnapshot& s, int sliceIndex, const StepEdit
     }
 }
 
-void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi, const std::shared_ptr<const EngineSnapshot>& snapPtr,
+NoteList NoteList::fromMidi (const juce::MidiBuffer& midi, int startSample, int numSamples)
+{
+    NoteList l;
+    for (const auto m : midi)
+    {
+        if (m.samplePosition < startSample || m.samplePosition >= startSample + numSamples) continue;
+        const auto msg = m.getMessage();
+        if (msg.isNoteOn()) l.add (m.samplePosition - startSample, msg.getNoteNumber(), msg.getFloatVelocity());
+    }
+    return l;
+}
+
+void Sequencer::process (const HostPosition& host, const NoteList& notes, const std::shared_ptr<const EngineSnapshot>& snapPtr,
                          juce::AudioBuffer<float>& out, juce::AudioBuffer<float>& sendA, juce::AudioBuffer<float>& sendB)
 {
     const int n = out.getNumSamples();
@@ -82,10 +94,44 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
         sampleCounter += n;
         return;
     }
-    const auto& s = *snapPtr;
-    const Feel& feel = hasFeelOverride ? feelOverride : s.feel;
-    if (s.loop.get() != heldLoop) { allNotesOff(); numPending = 0; heldLoop = s.loop.get(); }
+    if (snapPtr->loop.get() != heldLoop) { allNotesOff(); numPending = 0; heldLoop = snapPtr->loop.get(); }
     held = snapPtr;
+
+    // Host loop brace: if this block runs past the loop end, play up to it, then continue from the loop start.
+    const double samplesPerPpq = 60.0 / juce::jmax (1.0, host.bpm) * sampleRate;
+    const double ppq1 = host.ppq + n / samplesPerPpq;
+    if (host.playing && host.looping && host.loopEnd > host.loopStart && host.ppq < host.loopEnd && ppq1 > host.loopEnd + 1e-9)
+    {
+        const int split = juce::jlimit (0, n, (int) std::llround ((host.loopEnd - host.ppq) * samplesPerPpq));
+        if (split > 0 && split < n)
+        {
+            NoteList first, second;
+            for (int i = 0; i < notes.n; ++i)
+            {
+                const auto& e = notes.e[(size_t) i];
+                if (e.sample < split) first.add (e.sample, e.note, e.velocity);
+                else second.add (e.sample - split, e.note, e.velocity);
+            }
+            const int ch = juce::jmin (2, out.getNumChannels());
+            juce::AudioBuffer<float> o1 (out.getArrayOfWritePointers(), ch, 0, split), a1 (sendA.getArrayOfWritePointers(), 2, 0, split),
+                b1 (sendB.getArrayOfWritePointers(), 2, 0, split);
+            juce::AudioBuffer<float> o2 (out.getArrayOfWritePointers(), ch, split, n - split), a2 (sendA.getArrayOfWritePointers(), 2, split, n - split),
+                b2 (sendB.getArrayOfWritePointers(), 2, split, n - split);
+            processSegment (host, first, *snapPtr, o1, a1, b1);
+            HostPosition h2 = host;
+            h2.ppq = host.loopStart;
+            processSegment (h2, second, *snapPtr, o2, a2, b2);
+            return;
+        }
+    }
+    processSegment (host, notes, *snapPtr, out, sendA, sendB);
+}
+
+void Sequencer::processSegment (const HostPosition& host, const NoteList& notes, const EngineSnapshot& s,
+                                juce::AudioBuffer<float>& out, juce::AudioBuffer<float>& sendA, juce::AudioBuffer<float>& sendB)
+{
+    const int n = out.getNumSamples();
+    const Feel& feel = hasFeelOverride ? feelOverride : s.feel;
 
     // Collect this block's events as (offset, kind) pairs in time order.
     struct Ev { int offset; int kind; /*0 seq pending idx, 1 midi*/ int idx; float vel; };
@@ -103,7 +149,8 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
     if (host.playing && s.seqOn && len > 0)
     {
         const double ppq0 = host.ppq, ppq1 = host.ppq + n / samplesPerPpq;
-        const bool jumped = ! wasPlaying || std::abs (ppq0 - expectedPpq) > 1.5 / samplesPerPpq;
+        const bool jumped = ! wasPlaying || spb != lastSpb || std::abs (ppq0 - expectedPpq) > 1.5 / samplesPerPpq;
+        lastSpb = spb;
         if (jumped)
         {
             numPending = 0;
@@ -149,13 +196,14 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
         expectedPpq = ppq1;
         wasPlaying = true;
 
-        for (const auto m : midi)
+        for (int i = 0; i < notes.n && numEvs < (int) evs.size(); ++i)
         {
-            const auto msg = m.getMessage();
-            if (msg.isNoteOn() && numEvs < (int) evs.size())
-                evs[(size_t) numEvs++] = { juce::jlimit (0, n - 1, m.samplePosition), 1, msg.getNoteNumber(), msg.getFloatVelocity() };
+            const auto& e = notes.e[(size_t) i];
+            evs[(size_t) numEvs++] = { juce::jlimit (0, n - 1, e.sample), 1, e.note, e.velocity };
         }
-        std::stable_sort (evs.begin(), evs.begin() + numEvs, [] (auto& a, auto& b) { return a.offset < b.offset; });
+        // Stable insertion sort by offset (no allocation; at most a few dozen events).
+        for (int i = 1; i < numEvs; ++i)
+            for (int j = i; j > 0 && evs[(size_t) j - 1].offset > evs[(size_t) j].offset; --j) std::swap (evs[(size_t) j - 1], evs[(size_t) j]);
 
         int cursor = 0;
         auto renderTo = [&] (int to)
@@ -191,15 +239,14 @@ void Sequencer::process (const HostPosition& host, const juce::MidiBuffer& midi,
         numPending = 0;
         lastStep.store (-1);
         int cursor = 0;
-        for (const auto m : midi)
+        for (int i = 0; i < notes.n; ++i)
         {
-            const auto msg = m.getMessage();
-            if (! msg.isNoteOn()) continue;
-            const int off = juce::jlimit (0, n - 1, m.samplePosition);
+            const auto& e = notes.e[(size_t) i];
+            const int off = juce::jlimit (cursor, juce::jmax (cursor, n - 1), e.sample);
             for (auto& v : voices) v.render (out, sendA, sendB, cursor, off - cursor);
             cursor = off;
-            const int idx = msg.getNoteNumber() - 60;
-            if (idx >= 0) trigger (s, idx, StepEdit {}, 0, 0, 0, msg.getFloatVelocity(), false, -1, -1, off);
+            const int idx = e.note - 60;
+            if (idx >= 0) trigger (s, idx, StepEdit {}, 0, 0, 0, e.velocity, false, -1, -1, off);
         }
         for (auto& v : voices) v.render (out, sendA, sendB, cursor, n - cursor);
     }

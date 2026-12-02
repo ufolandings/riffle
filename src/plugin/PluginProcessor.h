@@ -25,6 +25,7 @@ public:
     void setStateInformation (const void*, int) override;
 
     FxParams currentFx() const;
+    Feel currentFeel() const;
     float outGainDb() const { return outGain->load(); }
     RiffleState fullState() const;           // engine state + params
     void applyState (const RiffleState&);

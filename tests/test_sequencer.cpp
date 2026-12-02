@@ -253,3 +253,45 @@ TEST_CASE("requestNeededPitches renders every pitch the pattern can play")
     REQUIRE (r.cache.get (6) == nullptr);
     REQUIRE (r.cache.get (-1) == nullptr);
 }
+
+TEST_CASE("changing the step size mid-playback keeps playing", "[review]")
+{
+    Rig r;
+    r.run (6000 * 40, 500);   // ten beats at 1/16
+    r.seq.takeLog();
+    r.snap->div = StepDiv::Eighth; // 12000 samples per step at 120 BPM
+    r.run (12000 * 3, 500);
+    auto log = r.seq.takeLog();
+    REQUIRE (log.size() == 3);
+    REQUIRE (log[0].sampleTime == 6000 * 40);
+    REQUIRE (log[1].sampleTime == 6000 * 40 + 12000);
+}
+
+TEST_CASE("an Ableton loop brace wrapping inside a block plays the downbeat in full", "[review]")
+{
+    Rig r;
+    // Brace = 1 beat (4 steps of 6000). Blocks of 7000 straddle the brace end.
+    juce::AudioBuffer<float> out (2, 7000), a (2, 7000), b (2, 7000);
+    double ppq = 0;
+    int64_t elapsed = 0;
+    std::vector<int> activeAfterWrap;
+    for (int blk = 0; blk < 12; ++blk)
+    {
+        out.clear(); a.clear(); b.clear();
+        juce::MidiBuffer midi;
+        HostPosition h { true, ppq, 120 };
+        h.looping = true; h.loopStart = 0.0; h.loopEnd = 1.0;
+        r.seq.process (h, midi, r.snap, out, a, b);
+        ppq += 7000 * 2.0 / 48000;
+        if (ppq >= 1.0) ppq -= 1.0;
+        elapsed += 7000;
+    }
+    auto log = r.seq.takeLog();
+    // 84000 samples / 6000 = 14 steps, cycling 0,1,2,3.
+    REQUIRE (log.size() == 14);
+    for (size_t i = 0; i < log.size(); ++i)
+    {
+        REQUIRE (log[i].step == (int) (i % 4));
+        REQUIRE (std::abs (log[i].sampleTime - (int64_t) i * 6000) <= 1);
+    }
+}

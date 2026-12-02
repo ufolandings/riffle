@@ -35,7 +35,7 @@ void Engine::rescaleTo (double newRate)
     const int64_t len = loop ? loop->getNumSamples() : 0;
     for (auto& s : slices) { s.start = juce::jmin (scale (s.start), len); s.end = juce::jmin (scale (s.end), len); }
     if (! slices.empty()) { slices.front().start = 0; slices.back().end = len; }
-    for (auto& st : pattern.steps) st.pos = st.pos >= len ? len - 1 : scale (st.pos);
+    for (auto& st : pattern.steps) st.pos = st.pos < 0 ? st.pos : juce::jmin (scale (st.pos), len - 1);
 }
 
 juce::String Engine::loadLoop (const juce::File& f)
@@ -177,13 +177,14 @@ void Engine::process (const HostPosition& host, const juce::MidiBuffer& midiIn, 
         if (l.isLocked() && audioSnap != current) audioSnap = current; // never frees: release pool holds a ref
     }
 
-    // Auditions become MIDI notes at the start of the block.
-    juce::MidiBuffer midi (midiIn);
+    // Auditions become note-ons at the start of the block (fixed array: no allocation here).
+    std::array<int, 32> auditions {};
+    int numAuditions = 0;
     {
         int s1, n1, s2, n2;
         auditionFifo.prepareToRead (auditionFifo.getNumReady(), s1, n1, s2, n2);
-        for (int i = 0; i < n1; ++i) midi.addEvent (juce::MidiMessage::noteOn (1, 60 + auditionData[(size_t) (s1 + i)], (juce::uint8) 110), 0);
-        for (int i = 0; i < n2; ++i) midi.addEvent (juce::MidiMessage::noteOn (1, 60 + auditionData[(size_t) (s2 + i)], (juce::uint8) 110), 0);
+        for (int i = 0; i < n1; ++i) auditions[(size_t) numAuditions++] = auditionData[(size_t) (s1 + i)];
+        for (int i = 0; i < n2; ++i) auditions[(size_t) numAuditions++] = auditionData[(size_t) (s2 + i)];
         auditionFifo.finishedRead (n1 + n2);
     }
 
@@ -196,12 +197,18 @@ void Engine::process (const HostPosition& host, const juce::MidiBuffer& midiIn, 
         juce::AudioBuffer<float> o (out.getArrayOfWritePointers(), juce::jmin (2, out.getNumChannels()), start, n);
         juce::AudioBuffer<float> a (sendA.getArrayOfWritePointers(), 2, 0, n), b (sendB.getArrayOfWritePointers(), 2, 0, n);
         o.clear(); a.clear(); b.clear();
-        juce::MidiBuffer chunk;
-        for (const auto m : midi)
-            if (m.samplePosition >= start && m.samplePosition < start + n) chunk.addEvent (m.getMessage(), m.samplePosition - start);
+        NoteList notes;
+        if (start == 0)
+            for (int i = 0; i < numAuditions; ++i) notes.add (0, 60 + auditions[(size_t) i], 110.0f / 127.0f);
+        for (const auto m : midiIn)
+            if (m.samplePosition >= start && m.samplePosition < start + n)
+            {
+                const auto msg = m.getMessage();
+                if (msg.isNoteOn()) notes.add (m.samplePosition - start, msg.getNoteNumber(), msg.getFloatVelocity());
+            }
         HostPosition h = host;
         h.ppq = host.ppq + start / samplesPerPpq;
-        seq.process (h, chunk, audioSnap, o, a, b);
+        seq.process (h, notes, audioSnap, o, a, b);
         fx.process (a, b, o, fxp, host.bpm);
         o.applyGain (gain);
     }
@@ -267,10 +274,11 @@ void Engine::setState (const RiffleState& s)
     publish();
 }
 
-juce::File Engine::renderForExport (const FxParams& fxp, int passes, float outGainDb, const juce::File& dir) const
+juce::File Engine::renderForExport (const FxParams& fxp, const Feel& feel, int passes, float outGainDb, const juce::File& dir) const
 {
     auto snap = snapshot();
     if (snap == nullptr) return {};
     EngineSnapshot s = *snap;
+    s.feel = feel;
     return renderToWav (s, fxp, lastBpm.load(), passes, (uint32_t) juce::Random::getSystemRandom().nextInt(), outGainDb, name, dir);
 }

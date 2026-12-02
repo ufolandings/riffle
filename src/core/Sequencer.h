@@ -20,14 +20,29 @@ struct HitLog
 // Message thread only: PitchCache::request locks.
 void requestNeededPitches (const EngineSnapshot&);
 
+// Allocation-free list of note-ons for one block (sample offset, note, velocity 0..1).
+struct NoteList
+{
+    struct NoteOn { int sample; int note; float velocity; };
+    std::array<NoteOn, 128> e {};
+    int n = 0;
+    void add (int sample, int note, float vel) { if (n < (int) e.size()) e[(size_t) n++] = { sample, note, vel }; }
+    static NoteList fromMidi (const juce::MidiBuffer&, int startSample = 0, int numSamples = 1 << 30);
+};
+
 class Sequencer
 {
 public:
     static constexpr int kNumVoices = 24;
 
     void prepare (double sampleRate, int maxBlock);
-    void process (const HostPosition&, const juce::MidiBuffer&, const std::shared_ptr<const EngineSnapshot>&,
+    void process (const HostPosition&, const NoteList&, const std::shared_ptr<const EngineSnapshot>&,
                   juce::AudioBuffer<float>& out, juce::AudioBuffer<float>& sendA, juce::AudioBuffer<float>& sendB);
+    void process (const HostPosition& h, const juce::MidiBuffer& m, const std::shared_ptr<const EngineSnapshot>& s,
+                  juce::AudioBuffer<float>& out, juce::AudioBuffer<float>& a, juce::AudioBuffer<float>& b)
+    {
+        process (h, NoteList::fromMidi (m), s, out, a, b);
+    }
     void setSeed (uint32_t s) { rng.seed (s); }
     void setFeel (const Feel& f) { feelOverride = f; hasFeelOverride = true; }
     void allNotesOff();
@@ -39,6 +54,8 @@ public:
 private:
     struct Pending { double ppq; int64_t k; int step; bool fire; int extraPitch; };
 
+    void processSegment (const HostPosition&, const NoteList&, const EngineSnapshot&,
+                         juce::AudioBuffer<float>& out, juce::AudioBuffer<float>& sendA, juce::AudioBuffer<float>& sendB);
     void trigger (const EngineSnapshot&, int sliceIndex, const StepEdit&, int extraPitch, int64_t step, int64_t gate,
                   float velocity, bool isSeq, int64_t k, int stepIndex, int offset);
     int freeVoice();
@@ -54,6 +71,7 @@ private:
     bool wasPlaying = false;
     double expectedPpq = 0;
     int64_t lastScheduledK = 0;
+    int lastSpb = 0;
     std::array<Pending, 16> pending {};
     int numPending = 0;
 

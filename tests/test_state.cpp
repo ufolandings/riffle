@@ -104,3 +104,13 @@ TEST_CASE("out-of-range values are clamped on load")
     REQUIRE (r->pattern.at (0).edit.ratchet == 4);
     for (auto& sl : r->slices) REQUIRE (sl.end <= 22050);
 }
+
+TEST_CASE("state with over-long audio is refused", "[review]")
+{
+    RiffleState s;
+    s.loop = std::make_shared<juce::AudioBuffer<float>> (test::silence (2, 61 * 8000));
+    s.loopRate = 8000;
+    auto mb = writeState (s);
+    juce::String err;
+    REQUIRE_FALSE (readState (mb.getData(), mb.getSize(), err).has_value());
+}

@@ -67,6 +67,16 @@ FxParams RiffleProcessor::currentFx() const
     return f;
 }
 
+Feel RiffleProcessor::currentFeel() const
+{
+    Feel feel;
+    feel.chance = chance->load() / 100.0f;
+    feel.nudge = nudge->load() / 100.0f;
+    feel.randomPitch = (int) randPitch->load();
+    feel.tighten = tighten->load() / 100.0f;
+    return feel;
+}
+
 void RiffleProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -77,13 +87,10 @@ void RiffleProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             host.playing = pos->getIsPlaying();
             host.ppq = pos->getPpqPosition().orFallback (0.0);
             host.bpm = pos->getBpm().orFallback (120.0);
+            host.looping = pos->getIsLooping();
+            if (auto lp = pos->getLoopPoints()) { host.loopStart = lp->ppqStart; host.loopEnd = lp->ppqEnd; }
         }
-    Feel feel;
-    feel.chance = chance->load() / 100.0f;
-    feel.nudge = nudge->load() / 100.0f;
-    feel.randomPitch = (int) randPitch->load();
-    feel.tighten = tighten->load() / 100.0f;
-    engine.setFeel (feel);
+    engine.setFeel (currentFeel());
     engine.process (host, midi, buffer, currentFx(), outGain->load());
     for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples());
 }

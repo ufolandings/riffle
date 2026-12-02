@@ -161,3 +161,66 @@ TEST_CASE("editing while the audio thread runs is safe", "[engine][threads]")
     audio.join();
     SUCCEED();
 }
+
+TEST_CASE("lowering the sample rate keeps steps on their slices", "[engine][review]")
+{
+    Engine e;
+    e.prepare (96000, 512);
+    REQUIRE (e.loadLoop (*clicks16 (96000, 12000), 96000, "clicks").isEmpty());
+    e.setSliceSettings ({ SliceMode::Fixed, 0.5f, GridDiv::Sixteenth, 16, 1 }, false);
+    fillInOrder (e);
+    e.prepare (44100, 512);
+    auto s = e.snapshot();
+    for (int i = 0; i < 16; ++i) REQUIRE (Pattern::sliceIndexFor (s->pattern.at (i).pos, s->slices) == i);
+}
+
+TEST_CASE("export uses the feel settings", "[engine][review]")
+{
+    Engine e;
+    e.prepare (48000, 512);
+    e.loadLoop (*clicks16 (48000, 6000), 48000, "clicks");
+    Feel silent; silent.chance = 0;
+    FxParams fx; fx.returnA = 0; fx.returnB = 0;
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("riffle-export-test");
+    dir.deleteRecursively();
+    auto f = e.renderForExport (fx, silent, 1, 0.0f, dir);
+    REQUIRE (f.existsAsFile());
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> rd (wav.createReaderFor (f.createInputStream().release(), true));
+    juce::AudioBuffer<float> buf (2, (int) rd->lengthInSamples);
+    rd->read (&buf, 0, buf.getNumSamples(), 0, true, true);
+    REQUIRE (buf.getMagnitude (0, buf.getNumSamples()) < 1e-4f);
+    dir.deleteRecursively();
+}
+
+TEST_CASE("each export gets its own file", "[engine][review]")
+{
+    Engine e;
+    e.prepare (48000, 512);
+    e.loadLoop (*clicks16 (48000, 6000), 48000, "clicks");
+    FxParams fx; fx.returnA = 0; fx.returnB = 0;
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("riffle-export-test2");
+    dir.deleteRecursively();
+    auto a = e.renderForExport (fx, Feel {}, 1, 0.0f, dir);
+    auto b = e.renderForExport (fx, Feel {}, 1, 0.0f, dir);
+    REQUIRE (a.existsAsFile());
+    REQUIRE (b.existsAsFile());
+    REQUIRE (a != b);
+    dir.deleteRecursively();
+}
+
+TEST_CASE("a note in a later chunk of a big block lands at the right sample", "[engine][review]")
+{
+    Engine e;
+    e.prepare (44100, 64);
+    e.loadLoop (*clicks16 (44100, 5512), 44100, "a");
+    e.setSliceSettings ({ SliceMode::Fixed, 0.5f, GridDiv::Sixteenth, 16, 1 }, false);
+    e.takeHitLog();
+    juce::AudioBuffer<float> out (2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 61, (juce::uint8) 100), 150);
+    e.process ({ false, 0, 120 }, midi, out, FxParams {}, 0.0f);
+    auto log = e.takeHitLog();
+    REQUIRE (log.size() == 1);
+    REQUIRE (log[0].sampleTime == 150);
+}

@@ -28,6 +28,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override { started = false; }
     void mouseUp (const juce::MouseEvent&) override { started = false; }
 
 private:

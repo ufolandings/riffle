@@ -98,8 +98,10 @@ void DragOutHandle::mouseDrag (const juce::MouseEvent& e)
     status = "Rendering...";
     repaint();
     const int p = passes.getSelectedId() == 1 ? 1 : passes.getSelectedId() == 2 ? 2 : 4;
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Riffle Exports");
-    auto file = host.engine().renderForExport (host.processor().currentFx(), p, host.processor().outGainDb(), dir);
+    // A lasting folder: the DAW references this file after the drop.
+    auto dir = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Riffle").getChildFile ("Exports");
+    auto file = host.engine().renderForExport (host.processor().currentFx(), host.processor().currentFeel(), p,
+                                               host.processor().outGainDb(), dir);
     status = "Drag out";
     repaint();
     if (! file.existsAsFile()) { host.showMessage ("Couldn't render the loop.", true); return; }

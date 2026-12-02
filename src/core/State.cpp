@@ -1,4 +1,5 @@
 #include "State.h"
+#include "LoopAnalysis.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace
@@ -114,7 +115,8 @@ std::optional<RiffleState> readState (const void* data, size_t size, juce::Strin
         std::unique_ptr<juce::InputStream> as (zip.createStreamForEntry (*a));
         juce::FlacAudioFormat flac;
         std::unique_ptr<juce::AudioFormatReader> r (as != nullptr ? flac.createReaderFor (as.release(), true) : nullptr);
-        if (r == nullptr || r->lengthInSamples <= 0) return std::nullopt;
+        if (r == nullptr || r->lengthInSamples <= 0 || r->numChannels < 1 || r->numChannels > 2
+            || (double) r->lengthInSamples > (kMaxLoopSeconds + 0.01) * s.loopRate) return std::nullopt;
         auto buf = std::make_shared<juce::AudioBuffer<float>> ((int) r->numChannels, (int) r->lengthInSamples);
         r->read (buf.get(), 0, buf->getNumSamples(), 0, true, true);
         s.loop = buf;

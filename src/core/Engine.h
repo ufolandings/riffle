@@ -45,7 +45,7 @@ public:
 
     RiffleState getState() const;
     void setState (const RiffleState&);
-    juce::File renderForExport (const FxParams&, int passes, float outGainDb, const juce::File& dir) const;
+    juce::File renderForExport (const FxParams&, const Feel&, int passes, float outGainDb, const juce::File& dir) const;
 
     void collectGarbage();
     juce::ChangeBroadcaster changes; // fires after any edit, on the message thread

@@ -62,10 +62,10 @@ juce::File renderToWav (const EngineSnapshot& snap, const FxParams& fx, double b
 {
     auto audio = renderPattern (snap, fx, bpm, passes, seed, outGainDb);
     if (audio.getNumSamples() == 0 || ! dir.createDirectory()) return {};
-    auto name = juce::File::createLegalFileName ("Riffle " + (loopName.isEmpty() ? juce::String ("loop") : loopName)
-                                                 + " " + juce::String (juce::roundToInt (bpm)) + "bpm.wav");
-    auto f = dir.getChildFile (name);
-    f.deleteFile();
+    auto base = juce::File::createLegalFileName ("Riffle " + (loopName.isEmpty() ? juce::String ("loop") : loopName)
+                                                 + " " + juce::String (juce::roundToInt (bpm)) + "bpm");
+    // Never overwrite: clips already in the DAW may point at earlier exports.
+    auto f = dir.getNonexistentChildFile (base, ".wav", false);
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), snap.sr, 2, 24, {}, 0));
     if (w == nullptr || ! w->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples())) return {};

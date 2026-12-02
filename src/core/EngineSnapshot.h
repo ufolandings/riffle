@@ -18,6 +18,8 @@ struct HostPosition
     bool playing = false;
     double ppq = 0;
     double bpm = 120;
+    bool looping = false;      // host loop brace active
+    double loopStart = 0, loopEnd = 0;
 };
 
 // Immutable view of everything the audio thread needs. Swapped atomically by the Engine.
