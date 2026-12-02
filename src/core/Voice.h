@@ -22,6 +22,7 @@ public:
                  int startSample, int numSamples);
     void stop();       // 2 ms release
     bool active() const { return isActive; }
+    bool isReleasing() const { return releasing; }
     void kill() { isActive = false; }
 
 private:
