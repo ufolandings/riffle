@@ -31,15 +31,19 @@ void StepStrip::paint (juce::Graphics& g)
     {
         auto r = cell (i, n);
         const auto& st = s->pattern.at (i);
-        g.setColour (col (i == hover ? rcol::controlBorder : rcol::control));
-        g.fillRoundedRectangle (r, 5);
+        g.setColour (col (i == hover ? rcol::controlBorder : (i % 4 == 0 ? rcol::chip : rcol::control)));
+        g.fillRoundedRectangle (r, 6);
         g.setColour (col (rcol::controlBorder));
-        g.drawRoundedRectangle (r.reduced (0.5f), 5, 0.8f);
+        g.drawRoundedRectangle (r.reduced (0.5f), 6, 1.0f);
         const int si = Pattern::sliceIndexFor (st.pos, s->slices);
         if (si >= 0)
         {
-            g.setColour (sliceColour (si, ns).withAlpha (i % 4 == 0 ? 1.0f : 0.78f));
-            g.fillRoundedRectangle (r.reduced (3).withHeight (r.getHeight() * 0.5f).withY (r.getY() + 4), 3);
+            g.setColour (sliceColour (si, ns));
+            auto bar = r.reduced (4).withHeight (r.getHeight() * 0.48f).withY (r.getY() + 4);
+            g.fillRoundedRectangle (bar, 3);
+            g.setColour (col (rcol::accentText));
+            g.setFont (juce::FontOptions (10.0f).withStyle ("Bold"));
+            if (bar.getWidth() > 14) g.drawText (juce::String (si + 1), bar, juce::Justification::centred);
         }
         if (si >= 0 && st.edit.ratchet > 1)
         {
@@ -64,8 +68,8 @@ void StepStrip::paint (juce::Graphics& g)
             g.drawText (juce::String (i + 1), label, juce::Justification::centred);
         }
         auto full = cell (i, n);
-        if (i == playing) { g.setColour (col (rcol::text).withAlpha (0.18f)); g.fillRoundedRectangle (full, 5); }
-        if (i == sel) { g.setColour (col (rcol::accent)); g.drawRoundedRectangle (full.reduced (0.75f), 5, 1.5f); }
+        if (i == playing) { g.setColour (juce::Colours::white.withAlpha (0.16f)); g.fillRoundedRectangle (full, 6); }
+        if (i == sel) { g.setColour (col (rcol::accent)); g.drawRoundedRectangle (full.reduced (0.75f), 6, 1.8f); }
     }
 }
 

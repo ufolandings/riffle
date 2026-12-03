@@ -46,5 +46,5 @@ private:
     ConstellationView constellation { *this };
     ParamPanel feel, fxA, fxB;
     DragOutHandle dragOut { *this };
-    juce::Rectangle<int> seqRowLabel;
+    juce::Rectangle<int> seqRowLabel, headerBar, footerBar;
 };

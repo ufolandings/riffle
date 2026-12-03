@@ -43,10 +43,10 @@ void WaveformView::paint (juce::Graphics& g)
 {
     auto s = host.engine().snapshot();
     if (! s || s->loop.get() != peaksFor || (int) peaks.size() != getWidth()) rebuildPeaks();
-    g.setColour (col (rcol::panel));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 8);
-    g.setColour (col (rcol::panelBorder));
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 8, 0.8f);
+    drawPanel (g, getLocalBounds().toFloat(), juce::Colour (0xff0f0f15));
+    // Piano-roll style grid: faint horizontal lines like BassGen's note lanes.
+    g.setColour (juce::Colour (0xff16161f));
+    for (int y = 10; y < getHeight(); y += 10) g.drawHorizontalLine (y, 1.0f, (float) getWidth() - 1);
     if (! s || ! s->loop)
     {
         g.setColour (col (rcol::label));
@@ -60,15 +60,26 @@ void WaveformView::paint (juce::Graphics& g)
     for (int x = 0; x < (int) peaks.size(); ++x)
     {
         const int si = Pattern::sliceIndexFor (sampleAt (x), s->slices);
-        g.setColour (sliceColour (si, n).withAlpha (si == sel ? 1.0f : 0.55f));
+        g.setColour (sliceColour (si, n).withAlpha (sel < 0 || si == sel ? 1.0f : 0.5f));
         const auto [lo, hi] = peaks[(size_t) x];
         g.fillRect ((float) x, mid - hi * amp, 1.0f, juce::jmax (1.0f, (hi - lo) * amp));
     }
-    g.setColour (col (rcol::text).withAlpha (0.8f));
-    for (auto& sl : s->slices)
+    for (int i = 0; i < n; ++i)
     {
-        const float x = (float) ((double) sl.start / (double) loopLen * getWidth());
+        const float x = (float) ((double) s->slices[(size_t) i].start / (double) loopLen * getWidth());
+        g.setColour (col (rcol::text).withAlpha (0.35f));
         g.fillRect (x, 0.0f, 1.0f, (float) getHeight());
+        // Numbered slice tab at the top, in the slice's colour.
+        const float next = i + 1 < n ? (float) ((double) s->slices[(size_t) i + 1].start / (double) loopLen * getWidth()) : (float) getWidth();
+        if (next - x >= 16)
+        {
+            auto tab = juce::Rectangle<float> (x + 2, 3, juce::jmin (22.0f, next - x - 4), 13);
+            g.setColour (sliceColour (i, n).withAlpha (i == sel ? 1.0f : 0.85f));
+            g.fillRoundedRectangle (tab, 3);
+            g.setColour (col (rcol::accentText));
+            g.setFont (juce::FontOptions (10.0f).withStyle ("Bold"));
+            g.drawText (juce::String (i + 1), tab, juce::Justification::centred);
+        }
     }
 }
 

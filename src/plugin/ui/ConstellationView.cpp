@@ -27,19 +27,22 @@ int ConstellationView::dotAt (juce::Point<float> p) const
 void ConstellationView::paint (juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
-    g.setColour (col (rcol::panel));
-    g.fillRoundedRectangle (b, 8);
-    g.setColour (col (rcol::panelBorder));
-    g.drawRoundedRectangle (b.reduced (0.5f), 8, 0.8f);
-    g.setColour (col (rcol::label));
+    drawPanel (g, b, juce::Colour (0xff0f0f15));
+    auto inner = getLocalBounds().reduced (12, 8);
+    drawSectionLabel (g, "Slice constellation", inner.removeFromTop (16));
+    g.setColour (col (rcol::label).withAlpha (0.7f));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("Constellation", b.reduced (10, 6).removeFromTop (14), juce::Justification::topLeft);
-    g.drawText ("darker", b.reduced (10, 6).removeFromBottom (14), juce::Justification::bottomLeft);
-    g.drawText ("brighter", b.reduced (10, 6).removeFromBottom (14), juce::Justification::bottomRight);
+    g.drawText ("darker", inner.removeFromBottom (14), juce::Justification::bottomLeft);
+    g.drawText ("brighter", getLocalBounds().reduced (12, 8).removeFromBottom (14), juce::Justification::bottomRight);
 
     auto a = plotArea();
-    g.setColour (col (rcol::panelBorder));
-    for (int i = 1; i < 4; ++i) g.drawVerticalLine ((int) (a.getX() + a.getWidth() * (float) i / 4.0f), a.getY(), a.getBottom());
+    for (int i = 1; i < 4; ++i)
+    {
+        g.setColour (col (rcol::panelBorder));
+        g.drawVerticalLine ((int) (a.getX() + a.getWidth() * (float) i / 4.0f), a.getY(), a.getBottom());
+        g.setColour (juce::Colour (0xff16161f));
+        g.drawHorizontalLine ((int) (a.getY() + a.getHeight() * (float) i / 4.0f), a.getX(), a.getRight());
+    }
 
     const auto& feats = host.engine().features();
     const int n = (int) feats.size(), sel = host.selectedSlice();

@@ -33,6 +33,7 @@ Toolbar::Toolbar (UiHost& h) : host (h)
     shuffle.setColour (juce::TextButton::buttonColourId, col (rcol::shuffle));
     shuffle.setColour (juce::TextButton::textColourOffId, col (rcol::shuffleText));
     shuffle.setTooltip ("New groove for every unlocked step");
+    shuffle.setButtonText ("SHUFFLE");
     pitchMode.setTooltip ("Keep length: pitch changes without changing speed. Classic: like an old sampler.");
     seq.setTooltip ("Play the sequence when Ableton is playing");
     seq.setClickingTogglesState (true);
@@ -155,9 +156,16 @@ void Toolbar::loadPreset()
 
 void Toolbar::paint (juce::Graphics& g)
 {
+    // Wordmark: "Riff" in white, "le" in the accent, like BassGen.
+    const juce::Font f (juce::FontOptions (21.0f).withStyle ("Bold").withKerningFactor (-0.02f));
+    g.setFont (f);
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, "Riff", 0, 0);
+    const float riffW = ga.getBoundingBox (0, -1, true).getWidth();
+    g.setColour (col (rcol::text));
+    g.drawText ("Riff", logoArea, juce::Justification::centredLeft);
     g.setColour (col (rcol::accent));
-    g.setFont (juce::FontOptions (19.0f).withStyle ("Bold"));
-    g.drawText ("riffle", logoArea, juce::Justification::centredLeft);
+    g.drawText ("le", logoArea.withTrimmedLeft ((int) std::ceil (riffW) + 1), juce::Justification::centredLeft);
     if (message.isNotEmpty())
     {
         g.setColour (col (messageIsError ? rcol::error : rcol::label));
@@ -169,7 +177,7 @@ void Toolbar::paint (juce::Graphics& g)
 void Toolbar::resized()
 {
     auto r = getLocalBounds().reduced (0, 6);
-    logoArea = r.removeFromLeft (62);
+    logoArea = r.removeFromLeft (70);
     auto put = [&r] (juce::Component& c, int w) { if (c.isVisible()) { c.setBounds (r.removeFromLeft (w)); r.removeFromLeft (6); } };
     put (load, 150);
     put (mode, 100);

@@ -5,6 +5,24 @@
 inline juce::Colour col (uint32_t argb) { return juce::Colour (argb); }
 inline juce::Colour sliceColour (int index, int count) { return juce::Colour (sliceColourARGB (index, count)); }
 
+// Small grey uppercase, widely spaced, as in BassGen section labels.
+inline void drawSectionLabel (juce::Graphics& g, const juce::String& text, juce::Rectangle<int> r,
+                              juce::Colour c = juce::Colour (rcol::label), juce::Justification j = juce::Justification::centredLeft)
+{
+    g.setColour (c);
+    g.setFont (juce::FontOptions (10.5f).withKerningFactor (0.1f));
+    g.drawText (text.toUpperCase(), r, j, true);
+}
+
+// Rounded panel with BassGen's hairline border.
+inline void drawPanel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill = juce::Colour (rcol::panel))
+{
+    g.setColour (fill);
+    g.fillRoundedRectangle (r, 8);
+    g.setColour (juce::Colour (rcol::panelBorder));
+    g.drawRoundedRectangle (r.reduced (0.5f), 8, 1.0f);
+}
+
 class RiffleLookAndFeel : public juce::LookAndFeel_V4
 {
 public:

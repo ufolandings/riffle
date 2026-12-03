@@ -35,5 +35,5 @@ private:
     UiHost& host;
     juce::ComboBox passes;
     bool started = false;
-    juce::String status { "Drag out" };
+    juce::String status { "Drag audio to Live" };
 };

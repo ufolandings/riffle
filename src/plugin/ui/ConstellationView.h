@@ -14,7 +14,7 @@ public:
     void mouseExit (const juce::MouseEvent&) override;
 
 private:
-    juce::Rectangle<float> plotArea() const { return getLocalBounds().toFloat().reduced (22, 26).withTrimmedTop (4); }
+    juce::Rectangle<float> plotArea() const { return getLocalBounds().toFloat().reduced (24, 24).withTrimmedTop (18); }
     juce::Point<float> centreOf (const SliceFeatures&) const;
     static float radius (const SliceFeatures& f) { return 4.0f + f.mapSize * 10.0f; }
     int dotAt (juce::Point<float>) const;

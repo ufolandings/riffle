@@ -13,7 +13,7 @@ RiffleLookAndFeel::RiffleLookAndFeel()
     setColour (juce::PopupMenu::highlightedTextColourId, col (rcol::accent));
     setColour (juce::TextButton::buttonColourId, col (rcol::control));
     setColour (juce::TextButton::buttonOnColourId, col (rcol::control));
-    setColour (juce::TextButton::textColourOffId, col (rcol::text));
+    setColour (juce::TextButton::textColourOffId, col (rcol::textDim));
     setColour (juce::TextButton::textColourOnId, col (rcol::accent));
     setColour (juce::Label::textColourId, col (rcol::text));
     setColour (juce::Slider::textBoxTextColourId, col (rcol::text));
@@ -27,25 +27,33 @@ RiffleLookAndFeel::RiffleLookAndFeel()
 
 void RiffleLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider& s)
 {
-    const auto bounds = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (2);
+    // BassGen-style ring: a thick track with the value arc, and a dark centre disc.
+    const auto bounds = juce::Rectangle<int> (x, y, w, h).toFloat().reduced (1);
     const float r = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
     const auto c = bounds.getCentre();
-    g.setColour (col (rcol::control));
-    g.fillEllipse (c.x - r, c.y - r, r * 2, r * 2);
-    g.setColour (col (rcol::controlBorder));
-    g.drawEllipse (c.x - r, c.y - r, r * 2, r * 2, 0.8f);
+    const float thick = juce::jmax (4.0f, r * 0.27f);
+    const float ringR = r - thick / 2.0f;
+    juce::Path track;
+    track.addCentredArc (c.x, c.y, ringR, ringR, 0, start, end, true);
+    g.setColour (col (rcol::track));
+    g.strokePath (track, juce::PathStrokeType (thick, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
     const float angle = start + pos * (end - start);
-    const float arcR = r - 1.5f;
-    // Bipolar knobs (range crossing zero) draw from the centre.
     const bool bipolar = s.getMinimum() < 0 && s.getMaximum() > 0;
     const float from = bipolar ? (start + end) / 2.0f : start;
-    juce::Path arc;
-    arc.addCentredArc (c.x, c.y, arcR, arcR, 0, juce::jmin (from, angle), juce::jmax (from, angle), true);
-    g.setColour (s.findColour (juce::Slider::rotarySliderFillColourId));
-    g.strokePath (arc, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    const float pr = r * 0.62f;
-    g.setColour (col (rcol::text));
-    g.drawLine (c.x, c.y, c.x + pr * std::sin (angle), c.y - pr * std::cos (angle), 1.6f);
+    if (std::abs (angle - from) > 0.01f)
+    {
+        juce::Path arc;
+        arc.addCentredArc (c.x, c.y, ringR, ringR, 0, juce::jmin (from, angle), juce::jmax (from, angle), true);
+        g.setColour (s.findColour (juce::Slider::rotarySliderFillColourId));
+        g.strokePath (arc, juce::PathStrokeType (thick, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+    }
+    const float inner = r - thick - 1.0f;
+    g.setColour (col (rcol::bar));
+    g.fillEllipse (c.x - inner, c.y - inner, inner * 2, inner * 2);
+    // Small tick showing the position.
+    g.setColour (col (rcol::text).withAlpha (0.85f));
+    const float t0 = inner * 0.35f, t1 = inner * 0.85f;
+    g.drawLine (c.x + t0 * std::sin (angle), c.y - t0 * std::cos (angle), c.x + t1 * std::sin (angle), c.y - t1 * std::cos (angle), 1.6f);
 }
 
 void RiffleLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
@@ -63,20 +71,22 @@ void RiffleLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
 void RiffleLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& base, bool over, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    auto fill = base;
-    if (down) fill = fill.brighter (0.15f); else if (over) fill = fill.brighter (0.07f);
-    g.setColour (fill);
-    g.fillRoundedRectangle (r, 6);
-    if (base == col (rcol::control))
+    if (base == col (rcol::accent))   // the one filled, primary button
     {
-        g.setColour (b.getToggleState() ? col (rcol::accent).withAlpha (0.7f) : col (rcol::controlBorder));
-        g.drawRoundedRectangle (r, 6, 0.8f);
+        g.setColour (down ? base.darker (0.15f) : over ? base.brighter (0.12f) : base);
+        g.fillRoundedRectangle (r, 6);
+        return;
     }
+    // Everything else: transparent with a hairline border, like BassGen's secondary buttons.
+    if (down || over) { g.setColour (col (rcol::control).brighter (down ? 0.12f : 0.04f)); g.fillRoundedRectangle (r, 6); }
+    g.setColour (b.getToggleState() ? col (rcol::accent) : col (rcol::controlBorder));
+    g.drawRoundedRectangle (r, 6, 1.0f);
 }
 
 void RiffleLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
-    g.setFont (getTextButtonFont (b, b.getHeight()));
+    const bool primary = b.findColour (juce::TextButton::buttonColourId) == col (rcol::accent);
+    g.setFont (primary ? juce::FontOptions (14.0f).withStyle ("Bold").withKerningFactor (0.04f) : getTextButtonFont (b, b.getHeight()));
     g.setColour (b.findColour (b.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId));
     g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (6, 0), juce::Justification::centred, 1);
 }
@@ -87,7 +97,7 @@ void RiffleLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int
     g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
     g.fillRoundedRectangle (r, 6);
     g.setColour (box.findColour (juce::ComboBox::outlineColourId));
-    g.drawRoundedRectangle (r, 6, 0.8f);
+    g.drawRoundedRectangle (r, 6, 1.0f);
     juce::Path arrow;
     const float ax = (float) w - 13, ay = (float) h / 2 - 2;
     arrow.addTriangle (ax, ay, ax + 7, ay, ax + 3.5f, ay + 4);
@@ -109,20 +119,25 @@ Knob::Knob (const juce::String& n, juce::Colour arc) : name (n)
     slider.setColour (juce::Slider::rotarySliderFillColourId, arc);
     slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
     slider.setMouseDragSensitivity (180);
+    slider.onValueChange = [this] { repaint(); };
     addAndMakeVisible (slider);
 }
 
 void Knob::resized()
 {
     auto r = getLocalBounds();
-    r.removeFromBottom (16);
-    const int d = juce::jmin (r.getWidth(), r.getHeight(), 40);
+    r.removeFromBottom (28);
+    const int d = juce::jmin (r.getWidth(), r.getHeight(), 46);
     slider.setBounds (r.withSizeKeepingCentre (d, d));
 }
 
 void Knob::paint (juce::Graphics& g)
 {
+    auto r = getLocalBounds().removeFromBottom (27);
+    g.setColour (col (rcol::text));
+    g.setFont (juce::FontOptions (12.0f).withStyle ("Bold"));
+    g.drawFittedText (name, r.removeFromTop (14), juce::Justification::centred, 1);
     g.setColour (col (rcol::label));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawFittedText (name, getLocalBounds().removeFromBottom (15), juce::Justification::centred, 1);
+    g.drawFittedText (slider.getTextFromValue (slider.getValue()), r, juce::Justification::centred, 1);
 }

@@ -3,17 +3,19 @@
 StepEditor::StepEditor (UiHost& h) : host (h)
 {
     pitch.slider.setRange (-24, 24, 1);
-    pitch.slider.setTextValueSuffix (" st");
     pitch.slider.setDoubleClickReturnValue (true, 0);
     ratchet.slider.setRange (1, 4, 1);
-    ratchet.slider.setTextValueSuffix ("x");
     for (auto* k : { &fadeIn, &fadeOut, &sendA, &sendB }) k->slider.setRange (0, 1, 0.01);
     gain.slider.setRange (0, 2, 0.01);
+    for (auto* k : { &fadeIn, &fadeOut, &sendA, &sendB, &gain })
+        k->slider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
+    pitch.slider.textFromValueFunction = [] (double v) { return (v > 0 ? "+" : "") + juce::String (juce::roundToInt (v)) + " st"; };
+    ratchet.slider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)) + "x"; };
     gain.slider.setDoubleClickReturnValue (true, 1);
     for (auto* k : { &pitch, &ratchet, &fadeIn, &fadeOut, &gain, &sendA, &sendB })
     {
         addAndMakeVisible (*k);
-        k->slider.onValueChange = [this] { if (! updating) push(); };
+        k->slider.onValueChange = [this, k] { k->repaint(); if (! updating) push(); };
     }
     reverse.setClickingTogglesState (true);
     reverse.onClick = [this] { if (! updating) push(); };
@@ -62,19 +64,22 @@ void StepEditor::push()
 
 void StepEditor::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat();
-    g.setColour (col (rcol::panel));
-    g.fillRoundedRectangle (b, 8);
-    g.setColour (col (rcol::panelBorder));
-    g.drawRoundedRectangle (b.reduced (0.5f), 8, 0.8f);
+    drawPanel (g, getLocalBounds().toFloat());
     auto head = getLocalBounds().reduced (12, 8).removeFromTop (18);
-    g.setColour (col (rcol::text));
-    g.setFont (juce::FontOptions (13.0f).withStyle ("Bold"));
-    g.drawText ("Step " + juce::String (host.selectedStep() + 1), head, juce::Justification::centredLeft);
+    drawSectionLabel (g, "Step " + juce::String (host.selectedStep() + 1) + "  edit", head);
     const int si = host.selectedSlice();
-    g.setColour (col (rcol::label));
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (si >= 0 ? "slice " + juce::String (si + 1) : juce::String ("rest"), head, juce::Justification::centredRight);
+    if (si >= 0)
+    {
+        // Slice chip in the slice's colour.
+        const juce::String t = "Slice " + juce::String (si + 1);
+        auto chip = head.removeFromRight (70).toFloat().reduced (0, 1);
+        g.setColour (sliceColour (si, 0).withAlpha (0.18f));
+        g.fillRoundedRectangle (chip, 4);
+        g.setColour (sliceColour (si, 0));
+        g.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
+        g.drawText (t, chip, juce::Justification::centred);
+    }
+    else drawSectionLabel (g, "rest", head, col (rcol::label), juce::Justification::centredRight);
 }
 
 void StepEditor::resized()

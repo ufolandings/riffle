@@ -35,9 +35,16 @@ RiffleEditor::~RiffleEditor()
 void RiffleEditor::paint (juce::Graphics& g)
 {
     g.fillAll (col (rcol::window));
-    g.setColour (col (rcol::label));
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("Sequence", seqRowLabel, juce::Justification::centredLeft);
+    // Header and footer bars, as in BassGen.
+    for (auto bar : { headerBar, footerBar })
+    {
+        g.setColour (col (rcol::bar));
+        g.fillRect (bar);
+    }
+    g.setColour (col (rcol::panelBorder));
+    g.drawHorizontalLine (headerBar.getBottom(), 0, (float) getWidth());
+    g.drawHorizontalLine (footerBar.getY(), 0, (float) getWidth());
+    drawSectionLabel (g, "Sequence", seqRowLabel);
     if (fileHover)
     {
         g.setColour (col (rcol::accent));
@@ -47,9 +54,10 @@ void RiffleEditor::paint (juce::Graphics& g)
 
 void RiffleEditor::resized()
 {
-    auto r = getLocalBounds().reduced (12);
-    toolbar.setBounds (r.removeFromTop (44));
-    r.removeFromTop (4);
+    auto full = getLocalBounds();
+    headerBar = full.removeFromTop (60);
+    toolbar.setBounds (headerBar.reduced (16, 4));
+    auto r = full.reduced (16, 12);
     const int h = r.getHeight();
     waveform.setBounds (r.removeFromTop (juce::jmax (90, h * 17 / 100)));
     r.removeFromTop (8);
@@ -59,8 +67,10 @@ void RiffleEditor::resized()
     r.removeFromTop (6);
     stepStrip.setBounds (r.removeFromTop (48));
     r.removeFromTop (8);
-    auto bottom = r.removeFromBottom (juce::jmax (110, h * 18 / 100));
-    r.removeFromBottom (8);
+    const int footerH = juce::jmax (128, h * 21 / 100);
+    footerBar = getLocalBounds().removeFromBottom (footerH + 12);
+    auto bottom = r.removeFromBottom (footerH);
+    r.removeFromBottom (24);
     stepEditor.setBounds (r.removeFromLeft (r.getWidth() * 42 / 100));
     r.removeFromLeft (8);
     constellation.setBounds (r);
